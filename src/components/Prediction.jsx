@@ -26,7 +26,7 @@ export default function Prediction({ provinceFilter = null, districtFilter = nul
       });
   }, []);
 
-  // 2. Filter Logic (สูตรคำนวณย้อนหลังตาม Model Logic)
+  // 2. Filter Logic
   const filteredData = useMemo(() => {
     if (loading || floodData.length === 0) return [];
 
@@ -34,28 +34,19 @@ export default function Prediction({ provinceFilter = null, districtFilter = nul
 
     if (selectedDate) {
       const d = new Date(selectedDate);
-      
-      // -------------------------------------------------------------
-      // 🔥 LOGIC แก้ไขตามที่คุณอธิบาย:
-      // โมเดลทำนายวันที่ 29 -> T+1 คือ 30, T+2 คือ 1, T+3 คือ 2
-      // ดังนั้นถ้า User เลือกวันที่ 30 (Index 0) เราต้องย้อนกลับไปหา 29
-      // สูตร: วันที่เลือก - (Index + 1)
-      // -------------------------------------------------------------
+      // คำนวณย้อนหลังหา Base Date
       d.setDate(d.getDate() - (selectedDayIndex + 1));
 
-      // แปลงเป็น String ปี 2024 เพื่อเทียบกับ Database (Demo Mode)
+      // Force Year 2024
+      const year = "2024";
       const month = String(d.getMonth() + 1).padStart(2, '0');
       const day = String(d.getDate()).padStart(2, '0');
-      targetDateStr = `2024-${month}-${day}`;
-      
-      // console.log(`Button Index: ${selectedDayIndex}, Selected: ${selectedDate.getDate()}, Looking for Base Date: ${targetDateStr}`);
+      targetDateStr = `${year}-${month}-${day}`;
     }
 
     return floodData.filter((item) => {
       const provinceMatch = provinceFilter ? item.province === provinceFilter : true;
       const districtMatch = districtFilter ? item.district === districtFilter : true;
-      
-      // เทียบกับวันที่ Base Date (29) ที่เราคำนวณได้
       const dateMatch = targetDateStr ? item.date === targetDateStr : true;
 
       return provinceMatch && districtMatch && dateMatch;
@@ -87,33 +78,33 @@ export default function Prediction({ provinceFilter = null, districtFilter = nul
     if (val >= 1 && val <= totalPages) setCurrentPage(val);
   };
 
-  // 4. Status Logic (เลือก T+1, T+2, T+3 ให้ตรงกับปุ่ม)
+  // 🔴 4. Status Logic (แก้ไขใหม่ให้ตรงกับแผนที่)
   const getStatusInfo = (item) => {
-    const p1 = item["Flood_T+1_Pred"]; // ผลลัพธ์ของ T+1 (วันที่ 30)
-    const p2 = item["Flood_T+2_Pred"]; // ผลลัพธ์ของ T+2 (วันที่ 1)
-    const p3 = item["Flood_T+3_Pred"]; // ผลลัพธ์ของ T+3 (วันที่ 2)
+    // แปลงค่าเป็นตัวเลขให้ชัวร์
+    const p1 = Number(item["Flood_T+1_Pred"]);
+    const p2 = Number(item["Flood_T+2_Pred"]);
+    const p3 = Number(item["Flood_T+3_Pred"]);
 
-    let targetValue;
+    // Logic: 
+    // สีแดง (Flood) = เกิดน้ำท่วมในวันที่เลือก
+    // สีเหลือง (Warning) = วันที่เลือกยังไม่ท่วม แต่วันหน้าจะท่วม (แจ้งเตือนล่วงหน้า)
 
-    // ถ้ากดปุ่มแรก (Index 0) -> โชว์ค่า T+1
-    if (selectedDayIndex === 0) {
-        targetValue = p1; 
+    if (selectedDayIndex === 0) { // กรณีเลือก: วันนี้ (T+1)
+        if (p1 === 1 || p1 === 2) return { label: "เกิดน้ำท่วม", className: "status-flood" }; // แดง
+        if (p2 >= 1 || p3 >= 1) return { label: "เฝ้าระวัง", className: "status-warning" }; // เหลือง (เตือนล่วงหน้า)
     } 
-    // ถ้ากดปุ่มสอง (Index 1) -> โชว์ค่า T+2
-    else if (selectedDayIndex === 1) {
-        targetValue = p2; 
+    else if (selectedDayIndex === 1) { // กรณีเลือก: พรุ่งนี้ (T+2)
+        if (p2 === 1 || p2 === 2) return { label: "เกิดน้ำท่วม", className: "status-flood" }; // แดง
+        if (p3 >= 1) return { label: "เฝ้าระวัง", className: "status-warning" }; // เหลือง
     } 
-    // ถ้ากดปุ่มสาม (Index 2) -> โชว์ค่า T+3
-    else {
-        targetValue = p3; 
+    else { // กรณีเลือก: วันที่สาม (T+3)
+        if (p3 === 1 || p3 === 2) return { label: "เกิดน้ำท่วม", className: "status-flood" }; // แดง
     }
 
-    if (targetValue === 2) return { label: "เกิดน้ำท่วม", className: "status-flood" };
-    if (targetValue === 1) return { label: "เฝ้าระวัง", className: "status-warning" };
+    // ถ้าไม่เข้าเงื่อนไขบน คือ ปกติ (เขียว)
     return { label: "ปกติ", className: "status-normal" };
   };
 
-  // Helper date format
   const formatDateThai = (dateInput) => {
     if (!dateInput) return "-";
     const d = new Date(dateInput);
@@ -185,7 +176,6 @@ export default function Prediction({ provinceFilter = null, districtFilter = nul
         </div>
       </div>
       
-      {/* ส่วนวันที่ด้านล่าง */}
       <div className="update-label">
         ข้อมูลพยากรณ์ประจำวันที่ {formatDateThai(selectedDate || new Date())}
       </div>
